@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Bus Crowd Detection &amp; Alternative Route System – Coimbatore</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <!-- Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 11V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v5" />
+            <path d="M4 11h16v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6z" />
+            <circle cx="7.5" cy="15.5" r="1.2" fill="currentColor" />
+            <circle cx="16.5" cy="15.5" r="1.2" fill="currentColor" />
+            <path d="M7 19v2M17 19v2" />
+            <path d="M4 8h16" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Coimbatore Smart Bus</h1>
+          <p class="brand-subtitle">Crowd Detection &amp; Alternative Route Recommendation System</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span class="sim-badge" title="All bus data, occupancy counts, and schedules are simulated">
+          <span class="sim-dot" aria-hidden="true"></span>
+          Simulated Data
+        </span>
+        <button id="btn-simulate" class="btn btn-secondary btn-sm" type="button" title="Randomly update simulated passenger counts">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+          Simulate Update
+        </button>
+        <button id="btn-reset" class="btn btn-ghost btn-sm" type="button" title="Restore default Coimbatore sample dataset">
+          Reset Data
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Simulated data notice -->
+    <div class="notice-banner" role="note">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="12" y1="16" x2="12" y2="12"></line>
+        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+      </svg>
+      <span>
+        <strong>Data Transparency Notice:</strong> This dashboard combines <strong>{{ stops|length }} starter Coimbatore bus stops</strong> imported from <code>coimbatore_bus_stops_starter.csv</code> (with verification status preserved and <em>missing GPS coordinates left blank — never invented</em>) alongside <strong>simulated bus crowd &amp; schedule data</strong> for demonstration. Neither dataset represents live GPS or real-time telemetry.
+      </span>
+    </div>
+
+    <!-- Home Dashboard KPI Strip -->
+    <section aria-label="Fleet crowd overview" class="kpi-section">
+      <div class="kpi-grid">
+        <button type="button" class="kpi-card kpi-total" data-filter="All">
+          <span class="kpi-label">Total Buses</span>
+          <strong class="kpi-value" id="kpi-total">–</strong>
+          <span class="kpi-meta" id="kpi-total-meta">Loading fleet…</span>
+        </button>
+        <button type="button" class="kpi-card kpi-low" data-filter="Low">
+          <span class="kpi-label">Low (0–30%)</span>
+          <strong class="kpi-value" id="kpi-low">–</strong>
+          <span class="kpi-meta">Seats available</span>
+        </button>
+        <button type="button" class="kpi-card kpi-medium" data-filter="Medium">
+          <span class="kpi-label">Medium (31–60%)</span>
+          <strong class="kpi-value" id="kpi-medium">–</strong>
+          <span class="kpi-meta">Moderate load</span>
+        </button>
+        <button type="button" class="kpi-card kpi-high" data-filter="High">
+          <span class="kpi-label">High (61–85%)</span>
+          <strong class="kpi-value" id="kpi-high">–</strong>
+          <span class="kpi-meta">Mostly standing</span>
+        </button>
+        <button type="button" class="kpi-card kpi-full" data-filter="Full">
+          <span class="kpi-label">Full (86–100%)</span>
+          <strong class="kpi-value" id="kpi-full">–</strong>
+          <span class="kpi-meta">Alternatives advised</span>
+        </button>
+        <div class="kpi-card kpi-avg">
+          <span class="kpi-label">Avg. Occupancy</span>
+          <strong class="kpi-value" id="kpi-avg">–</strong>
+          <span class="kpi-meta" id="kpi-seats">– / – pax</span>
+        </div>
+      </div>
+
+      <!-- Fleet distribution stacked bar -->
+      <div class="distribution-card">
+        <div class="distribution-header">
+          <span class="distribution-title">Fleet Crowd Distribution <span class="muted-tag">(Simulated)</span></span>
+          <div class="legend-inline">
+            <span class="legend-item"><i class="dot dot-low"></i>Low 0–30%</span>
+            <span class="legend-item"><i class="dot dot-medium"></i>Medium 31–60%</span>
+            <span class="legend-item"><i class="dot dot-high"></i>High 61–85%</span>
+            <span class="legend-item"><i class="dot dot-full"></i>Full 86–100%</span>
+          </div>
+        </div>
+        <div class="stacked-bar" id="fleet-stacked-bar" role="img" aria-label="Fleet crowd distribution bar">
+          <div class="bar-seg bar-low" id="seg-low" style="width: 25%"></div>
+          <div class="bar-seg bar-medium" id="seg-medium" style="width: 25%"></div>
+          <div class="bar-seg bar-high" id="seg-high" style="width: 25%"></div>
+          <div class="bar-seg bar-full" id="seg-full" style="width: 25%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Journey Planner & Alternative Route Recommendation -->
+    <section class="panel planner-panel" aria-labelledby="planner-heading">
+      <div class="panel-header">
+        <div>
+          <h2 id="planner-heading" class="panel-title">Find Least Crowded Bus &amp; Alternative Routes</h2>
+          <p class="panel-subtitle">
+            Enter your starting point and destination in Coimbatore. If the next two direct buses are <strong>Full (86–100%)</strong>, alternative routes are automatically recommended.
+          </p>
+        </div>
+      </div>
+
+      <form id="route-search-form" class="search-form" novalidate>
+        <div class="form-field">
+          <label for="source-input">Starting Point <span class="label-count">({{ stops|length }} stops)</span></label>
+          <select id="source-input" name="source" required aria-label="Starting point bus stop">
+            <option value="">Select starting bus stop…</option>
+            {% for stop in stops %}
+              <option value="{{ stop.name }}">
+                {{ stop.name }} ({{ stop.stop_id }} · {{ stop.region }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <button type="button" id="btn-swap" class="btn-swap" title="Swap starting point and destination" aria-label="Swap starting point and destination">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="17 1 21 5 17 9"></polyline>
+            <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+            <polyline points="7 23 3 19 7 15"></polyline>
+            <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+          </svg>
+        </button>
+
+        <div class="form-field">
+          <label for="destination-input">Destination <span class="label-count">({{ stops|length }} stops)</span></label>
+          <select id="destination-input" name="destination" required aria-label="Destination bus stop">
+            <option value="">Select destination bus stop…</option>
+            {% for stop in stops %}
+              <option value="{{ stop.name }}">
+                {{ stop.name }} ({{ stop.stop_id }} · {{ stop.region }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" id="btn-search" class="btn btn-primary">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            Search Routes
+          </button>
+          <button type="button" id="btn-clear-search" class="btn btn-outline">Clear</button>
+        </div>
+      </form>
+
+      <!-- Quick Scenario Presets -->
+      <div class="presets-row">
+        <span class="presets-label">Try scenarios:</span>
+        <button type="button" class="preset-chip" data-src="Gandhipuram Central Bus Stand" data-dst="SITRA">
+          Gandhipuram Central → SITRA <small>(Full → Alt)</small>
+        </button>
+        <button type="button" class="preset-chip" data-src="Gandhipuram Central Bus Stand" data-dst="Thudiyalur">
+          Gandhipuram Central → Thudiyalur <small>(1-Transfer)</small>
+        </button>
+        <button type="button" class="preset-chip" data-src="Gandhipuram Central Bus Stand" data-dst="Maruthamalai">
+          Gandhipuram Central → Maruthamalai <small>(Direct + Ref 70)</small>
+        </button>
+        <button type="button" class="preset-chip" data-src="Gandhipuram Central Bus Stand" data-dst="Ondipudur">
+          Gandhipuram Central → Ondipudur <small>(CSV Ref: 1A)</small>
+        </button>
+      </div>
+
+      <!-- Validation / error alert -->
+      <div id="search-error" class="alert alert-error hidden" role="alert"></div>
+
+      <!-- Recommendation results container -->
+      <div id="search-results" class="results-area hidden" aria-live="polite"></div>
+    </section>
+
+    <!-- Available Coimbatore Buses Fleet Section -->
+    <section class="panel" aria-labelledby="buses-heading">
+      <div class="panel-header panel-header-wrap">
+        <div>
+          <h2 id="buses-heading" class="panel-title">Available Coimbatore Buses</h2>
+          <p class="panel-subtitle" id="bus-list-count">Showing simulated bus occupancy across Coimbatore corridors.</p>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-inline">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="text" id="fleet-search" placeholder="Filter by bus no., route or stop…" aria-label="Filter buses" />
+          </div>
+
+          <select id="fleet-sort" aria-label="Sort buses">
+            <option value="departure">Sort: Next Departure</option>
+            <option value="occupancy_asc">Sort: Least Crowded</option>
+            <option value="occupancy_desc">Sort: Most Crowded</option>
+            <option value="bus_number">Sort: Bus Number</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="filter-pills" role="group" aria-label="Filter by crowd level">
+        <button type="button" class="pill active" data-crowd="All">All Buses</button>
+        <button type="button" class="pill pill-low" data-crowd="Low">Low (0–30%)</button>
+        <button type="button" class="pill pill-medium" data-crowd="Medium">Medium (31–60%)</button>
+        <button type="button" class="pill pill-high" data-crowd="High">High (61–85%)</button>
+        <button type="button" class="pill pill-full" data-crowd="Full">Full (86–100%)</button>
+      </div>
+
+      <div id="bus-grid" class="bus-grid">
+        <div class="empty-state">Loading Coimbatore buses…</div>
+      </div>
+    </section>
+
+    <!-- Crowd Threshold Reference -->
+    <section class="panel legend-panel" aria-label="Crowd classification scale">
+      <h3 class="legend-panel-title">Crowd Level Classification Rules</h3>
+      <div class="threshold-grid">
+        <div class="threshold-card threshold-low">
+          <span class="crowd-badge badge-low">Low</span>
+          <strong>0–30%</strong>
+          <p>Plenty of seats available. Best option for comfortable travel.</p>
+        </div>
+        <div class="threshold-card threshold-medium">
+          <span class="crowd-badge badge-medium">Medium</span>
+          <strong>31–60%</strong>
+          <p>Moderate seating available with comfortable standing space.</p>
+        </div>
+        <div class="threshold-card threshold-high">
+          <span class="crowd-badge badge-high">High</span>
+          <strong>61–85%</strong>
+          <p>Crowded bus. Mostly standing room remaining.</p>
+        </div>
+        <div class="threshold-card threshold-full">
+          <span class="crowd-badge badge-full">Full</span>
+          <strong>86–100%</strong>
+          <p>Full capacity. If the next 2 direct buses are Full, alternatives are suggested.</p>
+        </div>
+      </div>
+    </section>
+    <!-- Imported Starter CSV Bus Stops Directory (Collapsible) -->
+    <section class="panel" aria-label="Imported Coimbatore bus stops dataset">
+      <details class="stops-directory-details">
+        <summary class="stops-directory-summary">
+          <div>
+            <strong>Imported Coimbatore Bus Stops Dataset ({{ stops|length }} records)</strong>
+            <span class="muted-tag"> · Source: <code>coimbatore_bus_stops_starter.csv</code> · Lat/Lon missing (not invented) · Live verification pending</span>
+          </div>
+          <span class="summary-toggle-hint">View all columns</span>
+        </summary>
+
+        <div class="stops-directory-body">
+          <div class="toolbar" style="margin-bottom: 12px;">
+            <div class="search-inline">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input type="text" id="stops-table-search" placeholder="Filter 50 stops by ID, name, area, route…" aria-label="Filter bus stops dataset" />
+            </div>
+            <span class="muted-small" id="stops-table-meta">Loading stop verification metadata…</span>
+          </div>
+
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>stop_id</th>
+                  <th>stop_name</th>
+                  <th>area</th>
+                  <th>region</th>
+                  <th>stop_role</th>
+                  <th>evidence_status</th>
+                  <th>known_route_numbers</th>
+                  <th>latitude</th>
+                  <th>longitude</th>
+                  <th>data_source</th>
+                  <th>verification_note</th>
+                </tr>
+              </thead>
+              <tbody id="stops-table-body">
+                <tr><td colspan="11" class="muted-small">Loading bus stop records…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Smart Bus Crowd Detection &amp; Alternative Route Recommendation System – Coimbatore</p>
+      <p class="footer-note">Built with Python Flask, SQLite, HTML, CSS &amp; JavaScript · <strong>Simulated sample data only (not live transit feed)</strong></p>
+    </div>
+  </footer>
+
+  <!-- Bus Occupancy Details Modal -->
+  <div id="bus-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title-row">
+            <span class="bus-num-badge" id="modal-bus-number">–</span>
+            <h3 id="modal-title">Bus Details</h3>
+            <span id="modal-crowd-badge" class="crowd-badge">–</span>
+          </div>
+          <p id="modal-subtitle" class="modal-subtitle">–</p>
+        </div>
+        <button type="button" id="modal-close" class="modal-close" aria-label="Close details">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="modal-stats-grid">
+          <div class="mini-stat">
+            <span>Occupancy</span>
+            <strong id="modal-occ-pct">–</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Passengers</span>
+            <strong id="modal-pax">–</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Available Seats</span>
+            <strong id="modal-seats">–</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Est. Full Trip</span>
+            <strong id="modal-duration">–</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Next Departure</span>
+            <strong id="modal-departure">–</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Fare / Distance</span>
+            <strong id="modal-fare">–</strong>
+          </div>
+        </div>
+
+        <div class="modal-progress-wrap">
+          <div class="progress-track progress-lg">
+            <div class="progress-fill" id="modal-progress-fill" style="width: 0%"></div>
+          </div>
+          <p id="modal-crowd-desc" class="muted-small">–</p>
+        </div>
+
+        <!-- Interactive simulated occupancy editor -->
+        <div class="adjuster-box">
+          <div class="adjuster-header">
+            <h4>Update Simulated Passenger Count</h4>
+            <span class="sim-mini-tag">Simulated Test Control</span>
+          </div>
+          <p class="muted-small">Adjust passengers to see how crowd classification and route recommendations respond instantly.</p>
+          <div class="adjuster-controls">
+            <input type="range" id="modal-slider" min="0" max="60" value="0" aria-label="Passenger count slider" />
+            <input type="number" id="modal-pax-input" min="0" max="60" value="0" aria-label="Passenger count number" />
+            <button type="button" id="modal-save-pax" class="btn btn-primary btn-sm">Save</button>
+          </div>
+          <div class="preset-levels">
+            <button type="button" class="mini-preset" data-pct="20">Set Low (20%)</button>
+            <button type="button" class="mini-preset" data-pct="45">Set Medium (45%)</button>
+            <button type="button" class="mini-preset" data-pct="75">Set High (75%)</button>
+            <button type="button" class="mini-preset" data-pct="95">Set Full (95%)</button>
+          </div>
+          <div id="modal-error" class="alert alert-error hidden"></div>
+        </div>
+
+        <!-- Ordered route stops timeline -->
+        <div class="timeline-section">
+          <h4>Route Stops &amp; Estimated Travel Time</h4>
+          <ol id="modal-stops-timeline" class="stops-timeline"></ol>
+          <p class="muted-small" id="modal-updated-at">–</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
